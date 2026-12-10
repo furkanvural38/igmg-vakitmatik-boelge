@@ -82,7 +82,6 @@ export const PrayerTile = memo(function PrayerTile({
                                     </span>
                                 </span>
                             ))}
-                            <span className="text-[3.5rem] font-semibold leading-none text-muted">kalan</span>
                         </div>
 
                         {/* Graue Bahn ruht, der farbige Balken wird von links her
