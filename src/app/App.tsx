@@ -39,17 +39,16 @@ export default function App() {
 
     return (
         <AppShell>
-            <div className="flex h-full w-full flex-col bg-transparent text-white">
-                {/* TopHeader liegt fixed über der Bühne und beansprucht keinen Platz
-                    im Fluss. Der Abstand unten hält den Inhalt darunter frei;
-                    ändert sich die Kopfhöhe, muss er mitwandern. */}
+            {/* Feste Bühne 3840×2160: Kopf, Uhr + Kacheln, Tagesinhalt. Nur der
+                Tagesinhalt wächst – Uhr und Kacheln behalten ihre Größe. */}
+            <div className="flex h-full w-full flex-col bg-black px-32 pb-16 pt-24 text-white">
                 <TopHeader />
 
-                <main className="mt-64 flex flex-1 flex-col items-center justify-center gap-16">
+                <main className="mt-16 flex-shrink-0">
                     <PrayerPanel />
                 </main>
 
-                <div className="w-full p-8">
+                <div className="mt-12 min-h-0 flex-1">
                     <FooterTicker />
                 </div>
             </div>

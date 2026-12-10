@@ -3,27 +3,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCity } from "../../app/cityContext";
 import { planTicker } from "./tickerTiming";
 
-import AllahImg from "../../assets/ressources/ALLAH-image.png";
-import MuhammadImg from "../../assets/ressources/Muhammad-image.png";
-import DuaImg from "../../assets/ressources/dua-image.png";
-
-const IMAGES: Record<string, string> = {
-    allah: AllahImg,
-    muhammad: MuhammadImg,
-    dua: DuaImg,
-};
-
-/** Reserve, falls animationend ausbleibt. */
-const ANIMATION_END_GRACE_MS = 750;
-
 /**
- * Ayet / Hadis / Dua im Wechsel, bei langem Text mit vertikalem Marquee.
+ * Ayet / Hadis / Dua im Wechsel (Titel oben, Text zentriert darunter).
  *
- * Der Takt haengt an der Lesezeit, nicht an einem festen Intervall: jeder
- * Inhalt laeuft genau einen Durchlauf und schaltet erst danach weiter. Vorher
- * liefen ein 20-Sekunden-Timer und eine endlos wiederholende Animation
- * unabhaengig nebeneinander - je nach Textlaenge wurde entweder mitten im Satz
- * umgeschaltet oder der Text sprang waehrend der Anzeige zurueck an den Anfang.
+ * Jeder Inhalt steht eine feste Anzeigedauer (siehe planTicker). Passt der
+ * Text nicht, scrollt er in Schleife: oben stehen, nach unten fahren, unten
+ * stehen, zurueck an den Anfang – bis die Anzeigedauer um ist. Danach wird
+ * weitergeschaltet, auch wenn ein Durchlauf gerade laeuft.
  */
 export function FooterTicker() {
     const { dailyContent } = useCity();
@@ -49,17 +35,18 @@ export function FooterTicker() {
         let disposed = false;
         let advanced = false;
         let advanceTimer: number | undefined;
+        let loopTimer: number | undefined;
         let appliedDistance = -1;
         let timing: ReturnType<typeof planTicker> | null = null;
 
-        const clearAdvanceTimer = () => {
-            if (advanceTimer !== undefined) {
-                clearTimeout(advanceTimer);
-                advanceTimer = undefined;
-            }
+        const clearTimers = () => {
+            if (advanceTimer !== undefined) clearTimeout(advanceTimer);
+            if (loopTimer !== undefined) clearTimeout(loopTimer);
+            advanceTimer = undefined;
+            loopTimer = undefined;
         };
 
-        /** Genau einmal pro Durchlauf weiterschalten - per Event oder per Timer. */
+        /** Genau einmal pro Inhalt weiterschalten. */
         const advanceOnce = () => {
             if (disposed || advanced) return;
             advanced = true;
@@ -73,20 +60,25 @@ export function FooterTicker() {
             content.style.removeProperty("animation-duration");
         };
 
+        /** Deterministischer (Neu-)Start: Klasse ab, Reflow erzwingen, Klasse dran. */
+        const startPass = () => {
+            content.classList.remove("marquee-running");
+            void content.offsetHeight;
+            content.classList.add("marquee-running");
+        };
+
         const apply = () => {
             if (disposed) return;
 
             // scrollHeight/clientHeight sind Layout-Werte in CSS-Pixeln.
             // getBoundingClientRect() waere hier falsch: die Buehne ist per
             // transform: scale() verkleinert, die Rechteckmasse kaemen also um
-            // den Skalierungsfaktor zu klein zurueck (bei 4K auf Full-HD ein
-            // Drittel) - die Animation wuerde nur einen Bruchteil der noetigen
-            // Strecke fahren und den Text abgeschnitten stehen lassen.
+            // den Skalierungsfaktor zu klein zurueck - die Animation wuerde nur
+            // einen Bruchteil der noetigen Strecke fahren.
             //
             // Gemessen wird ausschliesslich der Textblock: der Atemraum sitzt am
             // Viewport und wird hier abgezogen. Sonst zaehlt Leerraum als Inhalt,
-            // der aufgedeckt werden muss - genau daran ist ein sichtbar
-            // passendes Ayet in eine Scroll-Animation gerutscht.
+            // der aufgedeckt werden muss.
             const cs = getComputedStyle(viewport);
             const padding = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
             const usable = Math.max(0, viewport.clientHeight - padding);
@@ -96,15 +88,17 @@ export function FooterTicker() {
             // Animation neu und der Text ruckt zurueck an den Anfang.
             if (hidden === appliedDistance) return;
             appliedDistance = hidden;
-            clearAdvanceTimer();
+            clearTimers();
 
             const plan = planTicker(hidden);
             timing = plan;
 
+            // Die Anzeigedauer laeuft unabhaengig von der Scroll-Schleife.
+            advanceTimer = window.setTimeout(advanceOnce, plan.totalMs);
+
             if (!plan.scrolls) {
                 viewport.dataset.overflow = "false";
                 stopScrolling();
-                advanceTimer = window.setTimeout(advanceOnce, plan.totalMs);
                 return;
             }
 
@@ -113,26 +107,20 @@ export function FooterTicker() {
             content.style.setProperty("--scroll-distance", plan.distancePx + "px");
             content.style.animationDelay = Math.round(plan.holdTopMs) + "ms";
             content.style.animationDuration = Math.round(plan.travelMs) + "ms";
-
-            // Deterministischer Neustart: Klasse ab, Reflow erzwingen, Klasse dran.
-            content.classList.remove("marquee-running");
-            void content.offsetHeight;
-            content.classList.add("marquee-running");
-
-            // Sicherheitsnetz, falls animationend nicht kommt (unterdrueckte
-            // Animationen, Tab im Hintergrund) - sonst bliebe der Ticker stehen.
-            advanceTimer = window.setTimeout(advanceOnce, plan.totalMs + ANIMATION_END_GRACE_MS);
+            startPass();
         };
 
         const onAnimationEnd = (event: AnimationEvent) => {
-            // Nur der Durchlauf des Inhalts zaehlt, nicht die Einblend-Animation
-            // der Fusskarte, die nach oben durchblubbert.
             if (event.target !== content) return;
 
-            // Nicht sofort weiterschalten: der Text steht jetzt vollstaendig
-            // aufgedeckt da und will zu Ende gelesen werden.
-            clearAdvanceTimer();
-            advanceTimer = window.setTimeout(advanceOnce, timing?.holdBottomMs ?? 0);
+            // Unten angekommen: kurz stehen lassen, dann von vorne. Der Neustart
+            // setzt den Text sofort an den Anfang, die animation-delay haelt ihn
+            // dort fuer die Lesepause oben.
+            if (loopTimer !== undefined) clearTimeout(loopTimer);
+            loopTimer = window.setTimeout(() => {
+                loopTimer = undefined;
+                if (!disposed && !advanced) startPass();
+            }, timing?.holdBottomMs ?? 0);
         };
         content.addEventListener("animationend", onAnimationEnd);
 
@@ -147,61 +135,43 @@ export function FooterTicker() {
 
         return () => {
             disposed = true;
-            clearAdvanceTimer();
+            clearTimers();
             observer.disconnect();
             content.removeEventListener("animationend", onAnimationEnd);
             stopScrolling();
         };
     }, [cycle, activeItem, advance]);
 
-    const image = activeItem ? IMAGES[activeItem.imageKey] : undefined;
-
     return (
-        <footer
-            className="glass-card glass-card-content glass-animate-in mx-auto flex h-[450px] w-full items-center justify-start rounded-3xl px-8 text-white"
-            style={{
-                boxShadow:
-                    "0 30px 80px rgba(0,0,0,0.9), 0 10px 30px rgba(0,0,0,0.8), 0 0 60px rgba(0,150,255,0.3)",
-            }}
-        >
+        <footer className="flex h-full w-full flex-col items-center border-t border-hairline pt-12 text-white">
             {!activeItem ? (
-                <div className="flex items-center pl-8 text-[4rem] font-light leading-[1.2] text-white">
-                    Lade islamische Inhalte...
-                </div>
+                <div className="flex flex-1 items-center text-[4rem] text-muted">Lade islamische Inhalte...</div>
             ) : (
                 <>
-                    <div className="ml-2 mr-8 flex h-[22rem] w-[22rem] flex-shrink-0 items-center justify-center">
-                        {image ? (
-                            <img src={image} alt={activeItem.title} className="h-full w-full object-contain" />
-                        ) : (
-                            <div className="text-center text-[4rem] font-bold leading-[1.1] text-brand">
-                                {activeItem.title}
-                            </div>
-                        )}
+                    <div className="flex-shrink-0 text-[5.25rem] font-bold leading-none text-gold">
+                        {activeItem.title}
                     </div>
 
                     {/* Ausrichtung und Ueberlauf regelt .marquee-viewport in der CSS -
                         bewusst nicht per Tailwind, damit justify-content nicht an
                         zwei Stellen gesetzt wird. */}
-                    <div ref={viewportRef} className="marquee-viewport h-[25rem] flex-grow">
+                    <div ref={viewportRef} className="marquee-viewport mt-12 min-h-0 w-full flex-1">
                         <div
                             // Neuer Knoten pro Durchlauf: garantiert einen sauberen
                             // Start ohne Rest-Transform der vorigen Animation.
                             key={cycle}
                             ref={contentRef}
-                            className="marquee-content flex w-full max-w-full flex-col gap-y-8 text-white"
+                            className="marquee-content flex w-full max-w-full flex-col items-center gap-y-6 px-24 text-center"
                         >
                             {/* Kein dekorativer Aussenabstand: der Atemraum sitzt
                                 als padding am Viewport, sonst zaehlt er als Inhalt,
                                 der aufgedeckt werden muss. */}
-                            <div className="text-center text-[6rem] leading-[1.2] text-white">
+                            <div className="text-[6.25rem] font-semibold leading-[1.25] text-white">
                                 {activeItem.text}
                             </div>
 
                             {activeItem.source ? (
-                                <div className="self-end text-right text-[5rem] leading-[1.2] text-white">
-                                    {activeItem.source}
-                                </div>
+                                <div className="text-[3.5rem] leading-[1.2] text-muted">{activeItem.source}</div>
                             ) : null}
                         </div>
                     </div>

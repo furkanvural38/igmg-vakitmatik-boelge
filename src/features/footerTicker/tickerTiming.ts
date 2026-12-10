@@ -5,8 +5,11 @@
 /** Lesegeschwindigkeit des Marquees in Buehnen-Pixeln pro Sekunde. */
 export const SCROLL_SPEED_PX_PER_SEC = 40;
 
-/** Anzeigedauer eines Inhalts, der ohne Scrollen vollstaendig sichtbar ist. */
-export const STATIC_DURATION_MS = 20_000;
+/**
+ * Anzeigedauer eines Inhalts. Gilt fuer statische Inhalte genau, fuer
+ * scrollende als Mindestdauer (siehe planTicker).
+ */
+export const STATIC_DURATION_MS = 30_000;
 
 /** Ruhe am Anfang, damit die erste Bildschirmseite gelesen werden kann. */
 export const HOLD_TOP_MS = 5_000;
@@ -27,27 +30,29 @@ export interface TickerTiming {
     scrolls: boolean;
     /** Strecke, die der Inhalt zurueklegt. */
     distancePx: number;
-    /** Verzoegerung vor dem Losfahren. */
+    /** Verzoegerung vor dem Losfahren (pro Durchlauf). */
     holdTopMs: number;
-    /** Reine Fahrtzeit. */
+    /** Reine Fahrtzeit (pro Durchlauf). */
     travelMs: number;
-    /** Standzeit am Ende, bevor weitergeschaltet wird. */
+    /** Standzeit am Ende, bevor wieder von vorne begonnen wird (pro Durchlauf). */
     holdBottomMs: number;
-    /** Gesamte Anzeigedauer des Inhalts. */
+    /** Ein vollstaendiger Durchlauf: oben stehen, fahren, unten stehen. */
+    cycleMs: number;
+    /** Gesamte Anzeigedauer des Inhalts, danach wird weitergeschaltet. */
     totalMs: number;
 }
 
 /**
  * Plant Strecke und Dauer aus der verdeckten Hoehe.
  *
- * Die entscheidende Zusicherung: **ein scrollender Inhalt bekommt nie weniger
- * Zeit als ein statischer.** Vorher galt `max(MIN_SCROLL_MS, ...)` mit
- * MIN_SCROLL_MS = 8 s gegen STATIC_DURATION_MS = 20 s - ein laengerer Text
- * verschwand also nach 8 Sekunden, waehrend ein kurzer 20 Sekunden stehen
- * blieb. Genau verkehrt herum.
+ * Ein scrollender Inhalt laeuft in Schleife: oben stehen, nach unten fahren,
+ * unten stehen, wieder von vorne – so lange, bis die Anzeigedauer um ist.
+ * Laeuft die Zeit mitten in einem Durchlauf ab, wird trotzdem gewechselt.
  *
- * Fehlt Zeit zum Mindestwert, wird die Standzeit am Ende verlaengert: dort
- * steht der vollstaendig aufgedeckte Text, das ist die nuetzlichste Sekunde.
+ * Zwei Zusicherungen:
+ * - ein scrollender Inhalt bekommt nie weniger Zeit als ein statischer;
+ * - mindestens ein vollstaendiger Durchlauf: ein sehr langer Text wird nie
+ *   abgebrochen, bevor er einmal ganz zu sehen war.
  */
 export function planTicker(hiddenPx: number): TickerTiming {
     const hidden = Number.isFinite(hiddenPx) ? Math.max(0, hiddenPx) : 0;
@@ -59,20 +64,21 @@ export function planTicker(hiddenPx: number): TickerTiming {
             holdTopMs: 0,
             travelMs: 0,
             holdBottomMs: 0,
+            cycleMs: 0,
             totalMs: STATIC_DURATION_MS,
         };
     }
 
     const travelMs = (hidden / SCROLL_SPEED_PX_PER_SEC) * 1_000;
-    const natural = HOLD_TOP_MS + travelMs + HOLD_BOTTOM_MS;
-    const holdBottomMs = HOLD_BOTTOM_MS + Math.max(0, STATIC_DURATION_MS - natural);
+    const cycleMs = HOLD_TOP_MS + travelMs + HOLD_BOTTOM_MS;
 
     return {
         scrolls: true,
         distancePx: hidden,
         holdTopMs: HOLD_TOP_MS,
         travelMs,
-        holdBottomMs,
-        totalMs: HOLD_TOP_MS + travelMs + holdBottomMs,
+        holdBottomMs: HOLD_BOTTOM_MS,
+        cycleMs,
+        totalMs: Math.max(STATIC_DURATION_MS, cycleMs),
     };
 }

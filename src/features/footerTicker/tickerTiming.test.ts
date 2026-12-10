@@ -34,7 +34,7 @@ describe("planTicker – wann gescrollt wird", () => {
 
 describe("planTicker – Anzeigedauer", () => {
     // Das ist der Fehler, der in Produktion sichtbar war: ein Âyet mit 38 px
-    // verdecktem Text verschwand nach 8 s, die kurze Dua blieb 20 s stehen.
+    // verdecktem Text verschwand nach 8 s, die kurze Dua blieb stehen.
     it("gibt einem scrollenden Inhalt NIE weniger Zeit als einem statischen", () => {
         for (let hidden = 0; hidden <= 3000; hidden += 7) {
             expect(planTicker(hidden).totalMs, `verdeckt: ${hidden}px`).toBeGreaterThanOrEqual(
@@ -52,27 +52,30 @@ describe("planTicker – Anzeigedauer", () => {
         }
     });
 
-    it("streckt bei kleinem Ueberlauf die Standzeit am Ende statt hinauszuwerfen", () => {
-        const t = planTicker(38); // der konkrete Produktionsfall
+    it("laeuft bei kleinem Ueberlauf in Schleife bis zur vollen Anzeigedauer", () => {
+        const t = planTicker(38);
         expect(t.scrolls).toBe(true);
         expect(t.totalMs).toBe(STATIC_DURATION_MS);
         expect(t.holdTopMs).toBe(HOLD_TOP_MS);
-        expect(t.holdBottomMs).toBeGreaterThan(HOLD_BOTTOM_MS);
+        expect(t.holdBottomMs).toBe(HOLD_BOTTOM_MS);
+        // Passt mehr als einmal in die Anzeigedauer -> wird wiederholt.
+        expect(t.totalMs / t.cycleMs).toBeGreaterThan(1);
     });
 
-    it("waechst bei viel Text ueber die Mindestdauer hinaus", () => {
+    it("zeigt einen sehr langen Text mindestens einmal komplett", () => {
         const t = planTicker(2000);
         const travel = (2000 / SCROLL_SPEED_PX_PER_SEC) * 1_000;
         expect(t.travelMs).toBeCloseTo(travel, 5);
-        expect(t.holdBottomMs).toBe(HOLD_BOTTOM_MS);
-        expect(t.totalMs).toBeCloseTo(HOLD_TOP_MS + travel + HOLD_BOTTOM_MS, 5);
+        expect(t.cycleMs).toBeCloseTo(HOLD_TOP_MS + travel + HOLD_BOTTOM_MS, 5);
+        expect(t.totalMs).toBeCloseTo(t.cycleMs, 5);
         expect(t.totalMs).toBeGreaterThan(STATIC_DURATION_MS);
     });
 
-    it("setzt sich aus den drei Abschnitten zusammen", () => {
+    it("setzt einen Durchlauf aus den drei Abschnitten zusammen", () => {
         for (const hidden of [9, 38, 115, 400, 1200]) {
             const t = planTicker(hidden);
-            expect(t.totalMs).toBeCloseTo(t.holdTopMs + t.travelMs + t.holdBottomMs, 5);
+            expect(t.cycleMs).toBeCloseTo(t.holdTopMs + t.travelMs + t.holdBottomMs, 5);
+            expect(t.totalMs).toBeGreaterThanOrEqual(t.cycleMs);
             expect(t.distancePx).toBe(hidden);
         }
     });

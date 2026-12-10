@@ -8,8 +8,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * Die einzige Komponente der App, die im Sekundentakt rendert.
  *
  * Sie nimmt keine Props und abonniert die Uhr selbst — dadurch bleibt der
- * 1-Hz-Takt auf diese drei Textknoten beschränkt, statt den Panel-Baum
- * mitzuziehen.
+ * 1-Hz-Takt auf diese Textknoten beschränkt, statt den Panel-Baum mitzuziehen.
+ *
+ * Die Sekunden stehen hochgestellt und absolut neben der Uhrzeit: so bleibt
+ * HH:mm exakt mittig auf der Bühne.
  */
 export const ClockDisplay = memo(function ClockDisplay() {
     const secondTick = useSecondTick();
@@ -20,12 +22,12 @@ export const ClockDisplay = memo(function ClockDisplay() {
 
     return (
         <div
-            className="flex flex-row items-end justify-center text-center font-extrabold leading-none tracking-tight text-white tabular"
+            className="relative font-bold leading-none tracking-tight text-white tabular"
             role="timer"
             aria-label={`Uhrzeit ${hhmm}`}
         >
-            <div className="pb-16 text-clock">{hhmm}</div>
-            <div className="ml-2 pb-16 text-seconds">{ss}</div>
+            <div className="text-clock">{hhmm}</div>
+            <div className="absolute left-full top-[1.5rem] ml-10 text-seconds text-muted">{ss}</div>
         </div>
     );
 });

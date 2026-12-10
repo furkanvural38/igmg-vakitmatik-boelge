@@ -163,7 +163,16 @@ body {
        Am Viewport wird er bei der Messung sauber abgezogen - und weil der
        Inhalt unterhalb von padding-top beginnt, bleibt er am Ende der Fahrt
        automatisch auch unten stehen. */
-    padding-block: 1rem;
+    padding-block: 6rem;
+}
+
+/* Scrollt der Text, laeuft er oben und unten weich aus statt hart an einer
+   Kante abgeschnitten zu werden. Die Blende ist genau so hoch wie das
+   padding: steht der Text still, liegt keine Zeile in der Blende, und oben
+   bleibt immer ein sichtbarer Abstand zum Titel. */
+.marquee-viewport[data-overflow="true"] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 2rem, #000 6rem, #000 calc(100% - 6rem), transparent calc(100% - 2rem), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, transparent 2rem, #000 6rem, #000 calc(100% - 6rem), transparent calc(100% - 2rem), transparent 100%);
 }
 
 .marquee-viewport[data-overflow="false"] {

@@ -1,62 +1,81 @@
 // src/features/prayer/PrayerPanel.tsx
-import { PRAYER_ORDER } from "../../lib/api";
+import { PRAYER_ORDER, type PrayerKey } from "../../lib/api";
 import { useCity } from "../../app/cityContext";
 import { useMinuteOfDay } from "../../hooks/useClock";
-import { useWeather } from "../weather/weatherContext";
-import { WeatherCard } from "../weather/WeatherCard";
 import { usePrayerPhase } from "./usePrayerPhase";
+import { parseTimeToMinutes } from "./prayerPhase";
 import { ClockDisplay } from "./ClockDisplay";
-import { DateCards } from "./DateCards";
-import { PrayerTile } from "./PrayerTile";
+import { GregorianDate, HijriDate } from "./DateCards";
+import { PrayerTile, type TileState } from "./PrayerTile";
+
+/**
+ * Zustand jeder Kachel: vor dem laufenden Gebet "past" (grau), danach
+ * "upcoming" (weiß).
+ *
+ * Sonderfall Yatsı nach Mitternacht: der neue Kalendertag hat begonnen, İmsak
+ * bis Akşam liegen dann noch vor uns und sind nicht vergangen.
+ */
+function tileState(
+    key: PrayerKey,
+    current: PrayerKey | null,
+    minuteOfDay: number,
+    fajrTime: string
+): TileState {
+    if (!current) return "upcoming";
+    if (key === current) return "active";
+
+    if (current === "isha") {
+        const fajr = parseTimeToMinutes(fajrTime);
+        if (fajr !== null && minuteOfDay < fajr) return "upcoming";
+    }
+
+    return PRAYER_ORDER.indexOf(key) < PRAYER_ORDER.indexOf(current) ? "past" : "upcoming";
+}
 
 /**
  * Orchestriert die Mitte der Anzeige.
  *
  * Hier hängt die einzige Minuten-Subscription der App: die Gebetsphase wird
  * genau einmal pro Minute berechnet und als Primitive nach unten gereicht.
- * Vorher rechnete jede der sechs Kacheln plus die Wetterkarte dieselbe Phase
- * jede Sekunde neu — rund 420 identische Berechnungen pro Minute.
  *
  * Die Sekundenanzeige hängt bewusst NICHT hier, sondern in <ClockDisplay />,
  * damit der 1-Hz-Takt diesen Baum nicht mitzieht.
  */
 export function PrayerPanel() {
     const { prayerTimes, hijriDate, source } = useCity();
-    const { weather } = useWeather();
 
     const minuteOfDay = useMinuteOfDay();
     const phase = usePrayerPhase(minuteOfDay, prayerTimes);
 
     return (
-        <div className="relative z-[1] flex w-full select-none flex-col items-stretch text-white">
-            {/* 1. Datum / Uhr / Wetter */}
-            <div className="flex w-full flex-row items-center justify-between px-10">
-                <DateCards hijriDate={hijriDate} stale={source === "cache"} />
+        <div className="flex w-full select-none flex-col items-stretch text-white">
+            {/* 1. Datum / Uhr / Hidschri-Datum */}
+            <div className="grid w-full grid-cols-[1fr_auto_1fr] items-start">
+                <div className="pt-24">
+                    <GregorianDate stale={source === "cache"} />
+                </div>
                 <ClockDisplay />
-                <WeatherCard
-                    cityName={weather?.name}
-                    icon={weather?.weather?.[0]?.icon}
-                    description={weather?.weather?.[0]?.description}
-                    temperatureC={weather?.main?.temp}
-                    currentPrayer={phase.currentPrayer}
-                />
+                <div className="flex justify-end pt-24">
+                    <HijriDate hijriDate={hijriDate} />
+                </div>
             </div>
 
-            {/* 2. Gebetszeit-Kacheln */}
-            <div className="mt-32 flex w-full flex-row items-start justify-between gap-10 px-10">
+            {/* 2. Gebetszeit-Kacheln (inkl. Countdown über der aktiven) */}
+            <div className="mt-6 flex w-full flex-row items-start gap-12">
                 {!prayerTimes ? (
-                    <div className="text-2xl text-muted">Lade Gebetszeiten…</div>
+                    <div className="text-6xl text-muted">Lade Gebetszeiten…</div>
                 ) : (
                     PRAYER_ORDER.map((key) => {
-                        const active = phase.currentPrayer === key;
+                        const state = tileState(key, phase.currentPrayer, minuteOfDay, prayerTimes.times.fajr);
+                        const active = state === "active";
                         return (
                             <PrayerTile
                                 key={key}
                                 prayerKey={key}
                                 time={prayerTimes.times[key]}
-                                active={active}
+                                state={state}
                                 endingSoon={active && phase.endingSoon}
-                                remainingLabel={active ? phase.remainingLabel : undefined}
+                                minutesUntilNext={active ? phase.minutesUntilNext : undefined}
                                 progressPercentage={active ? phase.progressPercentage : undefined}
                             />
                         );

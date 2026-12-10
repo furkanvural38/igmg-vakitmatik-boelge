@@ -27,6 +27,8 @@ export default {
                     ring: danger(0.55),
                     wash: danger(0.15),
                 },
+                // Titel des Tagesinhalts (Ayet / Hadis / Dua), aus der Design-Vorlage
+                gold: "#E2BC5E",
                 // Inaktive Kacheln
                 muted: "#a7a7a7",
                 surface: {
@@ -63,8 +65,8 @@ export default {
             },
             fontSize: {
                 // Feste Bühnengrößen (3840×2160) – die Stage skaliert proportional.
-                clock: ["32rem", { lineHeight: "0.8" }],
-                seconds: ["16rem", { lineHeight: "0.9" }],
+                clock: ["42rem", { lineHeight: "0.8" }],
+                seconds: ["11rem", { lineHeight: "1" }],
             },
             spacing: {
                 // Für die Kachel-/Wetterkarten-Kantenlänge.
