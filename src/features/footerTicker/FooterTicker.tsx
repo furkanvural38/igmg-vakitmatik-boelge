@@ -155,7 +155,7 @@ export function FooterTicker() {
                     {/* Ausrichtung und Ueberlauf regelt .marquee-viewport in der CSS -
                         bewusst nicht per Tailwind, damit justify-content nicht an
                         zwei Stellen gesetzt wird. */}
-                    <div ref={viewportRef} className="marquee-viewport mt-12 min-h-0 w-full flex-1">
+                    <div ref={viewportRef} className="marquee-viewport mt-8 min-h-0 w-full flex-1">
                         <div
                             // Neuer Knoten pro Durchlauf: garantiert einen sauberen
                             // Start ohne Rest-Transform der vorigen Animation.

@@ -108,7 +108,7 @@ export const PrayerTile = memo(function PrayerTile({
 
             <div
                 className={[
-                    "flex h-[28rem] flex-col items-center justify-center rounded-[2.5rem] text-center",
+                    "flex h-[26rem] flex-col items-center justify-center rounded-[2.5rem] text-center",
                     "transition-colors duration-500",
                     active ? (endingSoon ? "bg-danger" : "bg-brand") : "bg-transparent",
                 ].join(" ")}
