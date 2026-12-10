@@ -1,5 +1,6 @@
 // src/features/footerTicker/FooterTicker.tsx
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useCity } from "../../app/cityContext";
 import { planTicker } from "./tickerTiming";
 
@@ -10,7 +11,27 @@ import { planTicker } from "./tickerTiming";
  * Text nicht, scrollt er in Schleife: oben stehen, nach unten fahren, unten
  * stehen, zurueck an den Anfang – bis die Anzeigedauer um ist. Danach wird
  * weitergeschaltet, auch wenn ein Durchlauf gerade laeuft.
+ *
+ * Wechsel-Animation (CSS, siehe index.css "Ticker-Wechsel"):
+ * - raus: Titel gleitet nach oben aus seiner Maske, Text loest sich unscharf auf;
+ * - rein: Titel steigt aus der Maske auf, goldene Linie zieht von der Mitte auf,
+ *   der Text erscheint Wort fuer Wort aus der Unschaerfe.
  */
+
+/** Dauer der Ausblend-Animation; erst danach wird der Inhalt getauscht. */
+const EXIT_MS = 650;
+/** Versatz pro Wort beim Einblenden … */
+const WORD_STAGGER_MS = 45;
+/** … gedeckelt, damit lange Texte nicht ewig "eintropfen". */
+const MAX_WORD_DELAY_MS = 1400;
+/** Wartezeit, bis die Woerter nach dem Titel starten. */
+const WORDS_START_MS = 250;
+
+function wordDelay(index: number): CSSProperties {
+    const ms = WORDS_START_MS + Math.min(index * WORD_STAGGER_MS, MAX_WORD_DELAY_MS);
+    return { "--word-delay": `${ms}ms` } as CSSProperties;
+}
+
 export function FooterTicker() {
     const { dailyContent } = useCity();
     const items = useMemo(() => dailyContent?.items ?? [], [dailyContent]);
@@ -20,7 +41,20 @@ export function FooterTicker() {
     const [cycle, setCycle] = useState(0);
     const activeItem = items.length > 0 ? items[cycle % items.length] : null;
 
-    const advance = useCallback(() => setCycle((c) => c + 1), []);
+    // Erst ausblenden, dann tauschen. Der Wechsel selbst bleibt ein reines
+    // Hochzaehlen von cycle – die Animation sitzt davor.
+    const [leaving, setLeaving] = useState(false);
+    const exitTimer = useRef<number | undefined>(undefined);
+    const advance = useCallback(() => {
+        setLeaving(true);
+        exitTimer.current = window.setTimeout(() => {
+            setLeaving(false);
+            setCycle((c) => c + 1);
+        }, EXIT_MS);
+    }, []);
+    useEffect(() => () => clearTimeout(exitTimer.current), []);
+
+    const words = useMemo(() => (activeItem ? activeItem.text.split(/\s+/).filter(Boolean) : []), [activeItem]);
 
     const viewportRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
@@ -70,7 +104,7 @@ export function FooterTicker() {
         const apply = () => {
             if (disposed) return;
 
-            // scrollHeight/clientHeight sind Layout-Werte in CSS-Pixeln.
+            // offsetHeight/clientHeight sind Layout-Werte in CSS-Pixeln.
             // getBoundingClientRect() waere hier falsch: die Buehne ist per
             // transform: scale() verkleinert, die Rechteckmasse kaemen also um
             // den Skalierungsfaktor zu klein zurueck - die Animation wuerde nur
@@ -82,7 +116,13 @@ export function FooterTicker() {
             const cs = getComputedStyle(viewport);
             const padding = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
             const usable = Math.max(0, viewport.clientHeight - padding);
-            const hidden = Math.max(0, content.scrollHeight - usable);
+            // offsetHeight statt scrollHeight: scrollHeight zaehlt verschobene
+            // Kinder mit. Die Woerter starten ihre Einblend-Animation 0.45em
+            // tiefer – gemessen im ersten Frame liess das einen passenden
+            // Zweizeiler "ueberlaufen" und scrollen. Der Inhalt ist ein
+            // Flex-Item mit flex-shrink: 0, offsetHeight ist also seine
+            // volle natuerliche Hoehe, unabhaengig von transform/filter.
+            const hidden = Math.max(0, content.offsetHeight - usable);
 
             // Ohne diese Schranke startet jeder ResizeObserver-Aufschlag die
             // Animation neu und der Text ruckt zurueck an den Anfang.
@@ -143,13 +183,31 @@ export function FooterTicker() {
     }, [cycle, activeItem, advance]);
 
     return (
-        <footer className="flex h-full w-full flex-col items-center border-t border-hairline pt-12 text-white">
+        <footer
+            // data-leaving steuert die Ausblend-Animation per CSS. Bewusst nicht
+            // ueber className am Inhalt: dort setzt das Marquee seine Klasse
+            // selbst, ein React-Render wuerde sie ueberschreiben.
+            data-leaving={leaving ? "true" : "false"}
+            className="ticker flex h-full w-full flex-col items-center border-t border-hairline pt-12 text-white"
+        >
             {!activeItem ? (
                 <div className="flex flex-1 items-center text-[4rem] text-muted">Lade islamische Inhalte...</div>
             ) : (
                 <>
-                    <div className="flex-shrink-0 text-[5.25rem] font-bold leading-none text-gold">
-                        {activeItem.title}
+                    {/* Maske: der Titel steigt von unten herein und verlaesst sie nach
+                        oben. pb/-mb lassen Platz fuer Unterlaengen (ş, ğ). Die Linie
+                        liegt absolut, damit sie dem Text keine Hoehe wegnimmt. */}
+                    <div className="relative flex-shrink-0">
+                        <div className="-mb-4 overflow-hidden pb-4">
+                            <div key={cycle} className="ticker-title text-[5.25rem] font-bold leading-none text-gold">
+                                {activeItem.title}
+                            </div>
+                        </div>
+                        <div
+                            key={`rule-${cycle}`}
+                            aria-hidden="true"
+                            className="ticker-rule absolute left-1/2 top-full mt-[2.25rem] h-[4px] w-[14rem] -translate-x-1/2 rounded-full bg-gold"
+                        />
                     </div>
 
                     {/* Ausrichtung und Ueberlauf regelt .marquee-viewport in der CSS -
@@ -166,13 +224,29 @@ export function FooterTicker() {
                             {/* Kein dekorativer Aussenabstand: der Atemraum sitzt
                                 als padding am Viewport, sonst zaehlt er als Inhalt,
                                 der aufgedeckt werden muss. */}
-                            <div className="text-[6.25rem] font-semibold leading-[1.25] text-white">
-                                {activeItem.text}
-                            </div>
+                            <div className="ticker-body flex flex-col items-center gap-y-6">
+                                <div
+                                    className="text-[6.25rem] font-semibold leading-[1.25] text-white"
+                                    aria-label={activeItem.text}
+                                >
+                                    {words.map((word, i) => (
+                                        <Fragment key={i}>
+                                            <span className="ticker-word" style={wordDelay(i)} aria-hidden="true">
+                                                {word}
+                                            </span>{" "}
+                                        </Fragment>
+                                    ))}
+                                </div>
 
-                            {activeItem.source ? (
-                                <div className="text-[3.5rem] leading-[1.2] text-muted">{activeItem.source}</div>
-                            ) : null}
+                                {activeItem.source ? (
+                                    <div
+                                        className="ticker-source text-[3.5rem] leading-[1.2] text-muted"
+                                        style={wordDelay(words.length + 4)}
+                                    >
+                                        {activeItem.source}
+                                    </div>
+                                ) : null}
+                            </div>
                         </div>
                     </div>
                 </>

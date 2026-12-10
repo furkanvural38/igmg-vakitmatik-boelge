@@ -7,6 +7,7 @@ import { parseTimeToMinutes } from "./prayerPhase";
 import { ClockDisplay } from "./ClockDisplay";
 import { GregorianDate, HijriDate } from "./DateCards";
 import { PrayerTile, type TileState } from "./PrayerTile";
+import { ActiveHighlight } from "./ActiveHighlight";
 
 /**
  * Zustand jeder Kachel: vor dem laufenden Gebet "past" (grau), danach
@@ -46,6 +47,7 @@ export function PrayerPanel() {
 
     const minuteOfDay = useMinuteOfDay();
     const phase = usePrayerPhase(minuteOfDay, prayerTimes);
+    const activeIndex = phase.currentPrayer ? PRAYER_ORDER.indexOf(phase.currentPrayer) : -1;
 
     return (
         <div className="flex w-full select-none flex-col items-stretch text-white">
@@ -61,7 +63,10 @@ export function PrayerPanel() {
             </div>
 
             {/* 2. Gebetszeit-Kacheln (inkl. Countdown über der aktiven) */}
-            <div className="mt-6 flex w-full flex-row items-start gap-12">
+            <div className="relative mt-6 flex w-full flex-row items-start gap-12">
+                {prayerTimes && activeIndex >= 0 && (
+                    <ActiveHighlight index={activeIndex} endingSoon={phase.endingSoon} />
+                )}
                 {!prayerTimes ? (
                     <div className="text-6xl text-muted">Lade Gebetszeiten…</div>
                 ) : (

@@ -43,8 +43,8 @@ const LABEL_CLASS: Record<TileState, string> = {
 
 /**
  * Eine Gebetsspalte: optional Countdown + Restzeitbalken darüber, darunter
- * Name und Uhrzeit. Die aktive Kachel ist grün hinterlegt und wird in den
- * letzten Minuten vor dem nächsten Gebet rot.
+ * Name und Uhrzeit. Der grüne/rote Hintergrund der aktiven Kachel kommt aus
+ * ActiveHighlight; hier wird nur der Text eingefärbt.
  *
  * Nimmt ausschließlich Primitive entgegen. Dadurch greift memo() wirklich:
  * die inaktiven Kacheln bekommen minutenübergreifend identische Props und
@@ -70,7 +70,7 @@ export const PrayerTile = memo(function PrayerTile({
                 auf einer Linie stehen, egal welche gerade aktiv ist. */}
             <div className="flex h-[12rem] flex-col justify-end pb-8">
                 {active && (
-                    <>
+                    <div className="countdown-in">
                         <div className="mb-6 flex items-baseline justify-center gap-4 whitespace-nowrap text-white">
                             {remaining.map((part) => (
                                 <span key={part.unit} className="flex items-baseline gap-3">
@@ -102,15 +102,16 @@ export const PrayerTile = memo(function PrayerTile({
                                 style={{ width: `${remainingPercentage}%` }}
                             />
                         </div>
-                    </>
+                    </div>
                 )}
             </div>
 
+            {/* Kein eigener Hintergrund: die grüne/rote Fläche wandert als
+                ActiveHighlight hinter den Kacheln. */}
             <div
                 className={[
-                    "flex h-[26rem] flex-col items-center justify-center rounded-[2.5rem] text-center",
-                    "transition-colors duration-500",
-                    active ? (endingSoon ? "bg-danger" : "bg-brand") : "bg-transparent",
+                    "relative z-[1] flex h-[26rem] flex-col items-center justify-center text-center",
+                    active ? "tile-land" : "",
                 ].join(" ")}
             >
                 <span className={`text-[5.75rem] font-semibold leading-none ${textClass}`}>
